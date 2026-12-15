@@ -3,7 +3,15 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="theme-color" content="#0f172a">
+    <meta name="mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+    <meta name="apple-mobile-web-app-title" content="Pago Fácil">
     <title>Pago Fácil - Asistente para Mamá</title>
+    <link id="dynamic-favicon" rel="icon" type="image/png">
+    <link id="dynamic-apple-icon" rel="apple-touch-icon">
+    <link id="dynamic-manifest" rel="manifest">
     <!-- Tailwind CSS para diseño moderno y adaptable -->
     <script src="https://cdn.tailwindcss.com"></script>
     <!-- Fuente Inter para máxima legibilidad -->
@@ -245,44 +253,79 @@
 
     <script>
         // ==========================================
-        // 1. ESTADO INICIAL Y DATOS PRECARGADOS
+        // 2. INICIALIZACIÓN, PWA REAL Y TASA BCV
         // ==========================================
-        let tasaBCV = 52.50; // Valor respaldo si no hay internet
-        let contactoSeleccionado = null;
-        let datosFinalesCopia = "";
-        let textoResumenVoz = "";
+        function inicializarPWA() {
+            // 1. Generar ícono/favicon bonito de 512x512 en Canvas
+            const canvas = document.createElement('canvas');
+            canvas.width = 512;
+            canvas.height = 512;
+            const ctx = canvas.getContext('2d');
 
-        // Contactos por defecto (tú los editas en la tuerquita arriba a la derecha)
-        let appData = JSON.parse(localStorage.getItem('pagoFacilMama_v1')) || {
-            tasaManual: 52.50,
-            apiKey: "",
-            formatoCopia: "MULTILINEA",
-            contactos: [
-                {
-                    id: 1,
-                    nombre: "Junior (Tu Hijo)",
-                    alias: ["junior", "hijo", "mi hijo", "nene", "muchacho"],
-                    banco: "0191 - BNC",
-                    codigoBanco: "0191",
-                    telefono: "04120000000",
-                    cedula: "V12345678"
-                },
-                {
-                    id: 2,
-                    nombre: "Bodega / Abasto",
-                    alias: ["bodega", "abasto", "tienda", "panaderia"],
-                    banco: "0102 - Venezuela",
-                    codigoBanco: "0102",
-                    telefono: "04140000000",
-                    cedula: "V87654321"
-                }
-            ]
-        };
+            // Fondo redondeado oscuro elegante
+            ctx.fillStyle = '#0f172a';
+            ctx.beginPath();
+            ctx.roundRect(0, 0, 512, 512, 115);
+            ctx.fill();
 
-        // ==========================================
-        // 2. INICIALIZACIÓN Y TASA BCV AUTOMÁTICA
-        // ==========================================
+            // Círculo esmeralda central
+            const grad = ctx.createLinearGradient(0, 0, 512, 512);
+            grad.addColorStop(0, '#10b981');
+            grad.addColorStop(1, '#059669');
+            ctx.fillStyle = grad;
+            ctx.beginPath();
+            ctx.arc(256, 256, 175, 0, Math.PI * 2);
+            ctx.fill();
+
+            // Texto "Bs" + ícono de corazón blanco
+            ctx.fillStyle = '#ffffff';
+            ctx.font = '900 135px Inter, sans-serif';
+            ctx.textAlign = 'center';
+            ctx.textBaseline = 'middle';
+            ctx.fillText('Bs', 256, 240);
+
+            ctx.font = '700 44px Inter, sans-serif';
+            ctx.fillStyle = '#d1fae5';
+            ctx.fillText('PAGO FÁCIL', 256, 345);
+
+            const iconUrl = canvas.toDataURL('image/png');
+            document.getElementById('dynamic-favicon').href = iconUrl;
+            document.getElementById('dynamic-apple-icon').href = iconUrl;
+
+            // 2. Generar Manifest PWA real (display: standalone)
+            const manifestObj = {
+                name: "Pago Fácil - Asistente",
+                short_name: "Pago Fácil",
+                description: "Asistente de Pago Móvil por voz",
+                start_url: window.location.href,
+                display: "standalone",
+                background_color: "#ffffff",
+                theme_color: "#0f172a",
+                orientation: "portrait",
+                icons: [
+                    { src: iconUrl, sizes: "192x192", type: "image/png", purpose: "any maskable" },
+                    { src: iconUrl, sizes: "512x512", type: "image/png", purpose: "any maskable" }
+                ]
+            };
+            const manifestBlob = new Blob([JSON.stringify(manifestObj)], { type: 'application/manifest+json' });
+            document.getElementById('dynamic-manifest').href = URL.createObjectURL(manifestBlob);
+
+            // 3. Registrar Service Worker mínimo para que Chrome active "Instalar App"
+            if ('serviceWorker' in navigator && window.location.protocol.startsWith('http')) {
+                const swCode = `
+                    self.addEventListener('install', (e) => self.skipWaiting());
+                    self.addEventListener('activate', (e) => e.waitUntil(clients.claim()));
+                    self.addEventListener('fetch', (e) => {
+                        e.respondWith(fetch(e.request).catch(() => caches.match(e.request)));
+                    });
+                `;
+                const swBlob = new Blob([swCode], { type: 'application/javascript' });
+                navigator.serviceWorker.register(URL.createObjectURL(swBlob)).catch(() => {});
+            }
+        }
+
         window.onload = async function() {
+            inicializarPWA();
             renderizarContactosRapidos();
             cargarInputsConfig();
             await obtenerTasaBCV();

@@ -253,74 +253,114 @@
 
     <script>
         // ==========================================
+        // 1. DATOS PRECARGADOS Y ESTADO GLOBAL
+        // ==========================================
+        const DEFAULT_DATA = {
+            tasaManual: 52.50,
+            formatoCopia: 'MULTILINEA',
+            apiKey: '',
+            contactos: [
+                {
+                    id: 1,
+                    nombre: "Junior (Mi Hijo)",
+                    alias: ["junior", "mi hijo", "hijo", "alfonso", "el niño"],
+                    banco: "0191 - BNC",
+                    codigoBanco: "0191",
+                    telefono: "04120000000",
+                    cedula: "V12345678"
+                }
+            ]
+        };
+
+        let appData;
+        try {
+            const saved = localStorage.getItem('pagoFacilMama_v1');
+            appData = saved ? JSON.parse(saved) : JSON.parse(JSON.stringify(DEFAULT_DATA));
+            if (!appData || !Array.isArray(appData.contactos) || appData.contactos.length === 0) {
+                appData = JSON.parse(JSON.stringify(DEFAULT_DATA));
+            }
+        } catch (e) {
+            appData = JSON.parse(JSON.stringify(DEFAULT_DATA));
+        }
+
+        let tasaBCV = parseFloat(appData.tasaManual) || 52.50;
+        let contactoSeleccionado = appData.contactos[0];
+        let datosFinalesCopia = "";
+        let textoResumenVoz = "";
+
+        // ==========================================
         // 2. INICIALIZACIÓN, PWA REAL Y TASA BCV
         // ==========================================
         function inicializarPWA() {
-            // 1. Generar ícono/favicon bonito de 512x512 en Canvas
-            const canvas = document.createElement('canvas');
-            canvas.width = 512;
-            canvas.height = 512;
-            const ctx = canvas.getContext('2d');
+            try {
+                // 1. Generar ícono/favicon bonito de 512x512 en Canvas
+                const canvas = document.createElement('canvas');
+                canvas.width = 512;
+                canvas.height = 512;
+                const ctx = canvas.getContext('2d');
 
-            // Fondo redondeado oscuro elegante
-            ctx.fillStyle = '#0f172a';
-            ctx.beginPath();
-            ctx.roundRect(0, 0, 512, 512, 115);
-            ctx.fill();
+                // Fondo redondeado oscuro elegante
+                ctx.fillStyle = '#0f172a';
+                ctx.beginPath();
+                ctx.roundRect(0, 0, 512, 512, 115);
+                ctx.fill();
 
-            // Círculo esmeralda central
-            const grad = ctx.createLinearGradient(0, 0, 512, 512);
-            grad.addColorStop(0, '#10b981');
-            grad.addColorStop(1, '#059669');
-            ctx.fillStyle = grad;
-            ctx.beginPath();
-            ctx.arc(256, 256, 175, 0, Math.PI * 2);
-            ctx.fill();
+                // Círculo esmeralda central
+                const grad = ctx.createLinearGradient(0, 0, 512, 512);
+                grad.addColorStop(0, '#10b981');
+                grad.addColorStop(1, '#059669');
+                ctx.fillStyle = grad;
+                ctx.beginPath();
+                ctx.arc(256, 256, 175, 0, Math.PI * 2);
+                ctx.fill();
 
-            // Texto "Bs" + ícono de corazón blanco
-            ctx.fillStyle = '#ffffff';
-            ctx.font = '900 135px Inter, sans-serif';
-            ctx.textAlign = 'center';
-            ctx.textBaseline = 'middle';
-            ctx.fillText('Bs', 256, 240);
+                // Texto "Bs" + subtítulo
+                ctx.fillStyle = '#ffffff';
+                ctx.font = '900 135px Inter, sans-serif';
+                ctx.textAlign = 'center';
+                ctx.textBaseline = 'middle';
+                ctx.fillText('Bs', 256, 240);
 
-            ctx.font = '700 44px Inter, sans-serif';
-            ctx.fillStyle = '#d1fae5';
-            ctx.fillText('PAGO FÁCIL', 256, 345);
+                ctx.font = '700 44px Inter, sans-serif';
+                ctx.fillStyle = '#d1fae5';
+                ctx.fillText('PAGO FÁCIL', 256, 345);
 
-            const iconUrl = canvas.toDataURL('image/png');
-            document.getElementById('dynamic-favicon').href = iconUrl;
-            document.getElementById('dynamic-apple-icon').href = iconUrl;
+                const iconUrl = canvas.toDataURL('image/png');
+                document.getElementById('dynamic-favicon').href = iconUrl;
+                document.getElementById('dynamic-apple-icon').href = iconUrl;
 
-            // 2. Generar Manifest PWA real (display: standalone)
-            const manifestObj = {
-                name: "Pago Fácil - Asistente",
-                short_name: "Pago Fácil",
-                description: "Asistente de Pago Móvil por voz",
-                start_url: window.location.href,
-                display: "standalone",
-                background_color: "#ffffff",
-                theme_color: "#0f172a",
-                orientation: "portrait",
-                icons: [
-                    { src: iconUrl, sizes: "192x192", type: "image/png", purpose: "any maskable" },
-                    { src: iconUrl, sizes: "512x512", type: "image/png", purpose: "any maskable" }
-                ]
-            };
-            const manifestBlob = new Blob([JSON.stringify(manifestObj)], { type: 'application/manifest+json' });
-            document.getElementById('dynamic-manifest').href = URL.createObjectURL(manifestBlob);
+                // 2. Generar Manifest PWA real (display: standalone)
+                const manifestObj = {
+                    name: "Pago Fácil - Asistente",
+                    short_name: "Pago Fácil",
+                    description: "Asistente de Pago Móvil por voz",
+                    start_url: window.location.href,
+                    display: "standalone",
+                    background_color: "#ffffff",
+                    theme_color: "#0f172a",
+                    orientation: "portrait",
+                    icons: [
+                        { src: iconUrl, sizes: "192x192", type: "image/png", purpose: "any maskable" },
+                        { src: iconUrl, sizes: "512x512", type: "image/png", purpose: "any maskable" }
+                    ]
+                };
+                const manifestBlob = new Blob([JSON.stringify(manifestObj)], { type: 'application/manifest+json' });
+                document.getElementById('dynamic-manifest').href = URL.createObjectURL(manifestBlob);
 
-            // 3. Registrar Service Worker mínimo para que Chrome active "Instalar App"
-            if ('serviceWorker' in navigator && window.location.protocol.startsWith('http')) {
-                const swCode = `
-                    self.addEventListener('install', (e) => self.skipWaiting());
-                    self.addEventListener('activate', (e) => e.waitUntil(clients.claim()));
-                    self.addEventListener('fetch', (e) => {
-                        e.respondWith(fetch(e.request).catch(() => caches.match(e.request)));
-                    });
-                `;
-                const swBlob = new Blob([swCode], { type: 'application/javascript' });
-                navigator.serviceWorker.register(URL.createObjectURL(swBlob)).catch(() => {});
+                // 3. Registrar Service Worker mínimo para que Chrome active "Instalar App"
+                if ('serviceWorker' in navigator && window.location.protocol.startsWith('http')) {
+                    const swCode = `
+                        self.addEventListener('install', (e) => self.skipWaiting());
+                        self.addEventListener('activate', (e) => e.waitUntil(clients.claim()));
+                        self.addEventListener('fetch', (e) => {
+                            e.respondWith(fetch(e.request).catch(() => caches.match(e.request)));
+                        });
+                    `;
+                    const swBlob = new Blob([swCode], { type: 'application/javascript' });
+                    navigator.serviceWorker.register(URL.createObjectURL(swBlob)).catch(() => {});
+                }
+            } catch (err) {
+                console.log("Aviso PWA:", err);
             }
         }
 

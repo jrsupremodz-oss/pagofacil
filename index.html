@@ -1,0 +1,744 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Pago Fácil - Asistente para Mamá</title>
+    <!-- Tailwind CSS para diseño moderno y adaptable -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Fuente Inter para máxima legibilidad -->
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700;900&display=swap" rel="stylesheet">
+    <!-- Iconos Phosphor -->
+    <script src="https://unpkg.com/@phosphor-icons/web"></script>
+    <style>
+        body {
+            font-family: 'Inter', sans-serif;
+            background-color: #f8fafc;
+            color: #0f172a;
+            -webkit-tap-highlight-color: transparent;
+        }
+        /* Animación de pulso para el micrófono activo */
+        @keyframes pulse-ring {
+            0% { transform: scale(0.95); box-shadow: 0 0 0 0 rgba(220, 38, 38, 0.7); }
+            70% { transform: scale(1.05); box-shadow: 0 0 0 25px rgba(220, 38, 38, 0); }
+            100% { transform: scale(0.95); box-shadow: 0 0 0 0 rgba(220, 38, 38, 0); }
+        }
+        .mic-active {
+            animation: pulse-ring 1.5s infinite;
+            background-color: #dc2626 !important;
+        }
+    </style>
+</head>
+<body class="min-h-screen flex flex-col justify-between max-w-lg mx-auto bg-white shadow-xl border-x border-slate-200">
+
+    <!-- CABECERA SIMPLE CON TASA BCV -->
+    <header class="bg-slate-900 text-white p-4 rounded-b-3xl shadow-md flex justify-between items-center">
+        <div>
+            <h1 class="text-2xl font-black tracking-tight flex items-center gap-2">
+                <i class="ph-fill ph-hand-heart text-emerald-400 text-3xl"></i>
+                Pago Fácil
+            </h1>
+            <p class="text-slate-300 text-sm font-medium" id="bcv-status">Cargando tasa BCV...</p>
+        </div>
+        <!-- Botón discreto para que tú configures los datos -->
+        <button onclick="toggleConfig()" class="p-3 bg-slate-800 hover:bg-slate-700 rounded-2xl text-slate-300 transition" title="Configurar Contactos">
+            <i class="ph-bold ph-gear text-2xl"></i>
+        </button>
+    </header>
+
+    <!-- CONTENIDO PRINCIPAL -->
+    <main class="flex-1 p-5 flex flex-col justify-center gap-6">
+
+        <!-- MENSAJE DE ESTADO / NOTIFICACIÓN EN PANTALLA -->
+        <div id="status-banner" class="hidden bg-amber-100 border-l-4 border-amber-500 text-amber-900 p-4 rounded-2xl text-lg font-bold shadow-sm">
+        </div>
+
+        <!-- VISTA 1: PANTALLA INICIAL DE VOZ Y ACCESOS RÁPIDOS -->
+        <div id="view-home" class="flex flex-col gap-6">
+            
+            <!-- Instrucción clara -->
+            <div class="text-center space-y-1">
+                <p class="text-xl font-bold text-slate-700">Toca el botón azul y dime:</p>
+                <p class="text-base text-slate-500 italic">"Mándale 500 bolívares a mi hijo"<br>o "Págale 10 dólares a Junior"</p>
+            </div>
+
+            <!-- BOTÓN GIGANTE DE MICRÓFONO -->
+            <div class="flex flex-col items-center justify-center my-2">
+                <button id="btn-mic" onclick="iniciarVoz()" class="w-44 h-44 rounded-full bg-blue-600 hover:bg-blue-700 active:scale-95 text-white shadow-2xl flex flex-col items-center justify-center gap-2 transition-all border-8 border-blue-100">
+                    <i id="mic-icon" class="ph-fill ph-microphone text-6xl"></i>
+                    <span id="mic-text" class="font-black text-xl tracking-wide">HABLAR</span>
+                </button>
+            </div>
+
+            <!-- OPCIÓN ALTERNATIVA SI PREFIERE ESCRIBIR -->
+            <div class="bg-slate-100 p-3 rounded-2xl flex gap-2 items-center border border-slate-200">
+                <input type="text" id="text-input" placeholder="O escribe aquí (ej: 500 bs hijo)..." class="w-full bg-transparent text-lg font-semibold px-2 focus:outline-none text-slate-800">
+                <button onclick="procesarTextoManual()" class="bg-slate-800 text-white p-3 rounded-xl font-bold hover:bg-slate-700">
+                    <i class="ph-bold ph-paper-plane-right text-xl"></i>
+                </button>
+            </div>
+
+            <!-- BOTONES DE CONTACTOS PRECARGADOS -->
+            <div class="space-y-3">
+                <h2 class="text-sm font-extrabold uppercase tracking-wider text-slate-400">O toca a quién le vas a pagar:</h2>
+                <div id="quick-contacts" class="grid grid-cols-1 gap-3">
+                    <!-- Se llena dinámicamente con tus datos -->
+                </div>
+            </div>
+        </div>
+
+        <!-- VISTA 2: SI FALTÓ EL MONTO (TECLADO NUMÉRICO GIGANTE) -->
+        <div id="view-amount" class="hidden flex-col gap-5">
+            <div class="bg-blue-50 p-4 rounded-2xl border-2 border-blue-200 text-center">
+                <p class="text-slate-600 font-semibold text-lg">Vas a pagarle a:</p>
+                <p id="selected-contact-name" class="text-3xl font-black text-blue-900 mt-1">Junior (Hijo)</p>
+            </div>
+
+            <div class="space-y-2">
+                <label class="block text-lg font-bold text-slate-700 text-center">¿Cuánto le vas a enviar?</label>
+                <div class="flex gap-2">
+                    <input type="number" inputmode="decimal" id="manual-amount-input" placeholder="0.00" class="w-full text-center text-4xl font-black p-4 rounded-2xl border-4 border-slate-300 focus:border-blue-600 focus:outline-none">
+                </div>
+                <!-- Selector gigante Bs o Dólares -->
+                <div class="grid grid-cols-2 gap-3 pt-2">
+                    <button onclick="confirmarMontoManual('BS')" class="bg-emerald-600 hover:bg-emerald-700 text-white font-black text-xl py-4 rounded-2xl shadow-md active:scale-95 transition">
+                        SON BOLÍVARES
+                    </button>
+                    <button onclick="confirmarMontoManual('USD')" class="bg-blue-600 hover:bg-blue-700 text-white font-black text-xl py-4 rounded-2xl shadow-md active:scale-95 transition">
+                        SON DÓLARES ($)
+                    </button>
+                </div>
+            </div>
+
+            <button onclick="volverInicio()" class="w-full py-3 text-slate-500 font-bold text-lg underline">
+                Cancelar y volver
+            </button>
+        </div>
+
+        <!-- VISTA 3: TARJETA FINAL CON BOTÓN ÚNICO DE COPIAR -->
+        <div id="view-result" class="hidden flex-col gap-5">
+            
+            <div class="bg-emerald-50 border-2 border-emerald-500 rounded-3xl p-5 shadow-sm space-y-4">
+                <div class="flex justify-between items-center border-b border-emerald-200 pb-3">
+                    <span class="bg-emerald-600 text-white text-xs font-black px-3 py-1 rounded-full uppercase">Listo para pegar</span>
+                    <button onclick="leerResumenVoz()" class="text-emerald-800 bg-emerald-200 p-2 rounded-full hover:bg-emerald-300" title="Escuchar de nuevo">
+                        <i class="ph-fill ph-speaker-high text-2xl"></i>
+                    </button>
+                </div>
+
+                <!-- Datos visuales en letra enorme -->
+                <div class="space-y-2 text-slate-800">
+                    <div>
+                        <span class="text-xs font-bold uppercase text-slate-500 block">Para:</span>
+                        <span id="res-nombre" class="text-2xl font-black text-slate-900">Junior (Tu hijo)</span>
+                    </div>
+                    <div class="grid grid-cols-2 gap-2 pt-1">
+                        <div>
+                            <span class="text-xs font-bold uppercase text-slate-500 block">Banco:</span>
+                            <span id="res-banco" class="text-lg font-extrabold">0191 - BNC</span>
+                        </div>
+                        <div>
+                            <span class="text-xs font-bold uppercase text-slate-500 block">Teléfono:</span>
+                            <span id="res-telefono" class="text-lg font-extrabold">04120000000</span>
+                        </div>
+                    </div>
+                    <div>
+                        <span class="text-xs font-bold uppercase text-slate-500 block">Cédula:</span>
+                        <span id="res-cedula" class="text-lg font-extrabold">V12345678</span>
+                    </div>
+                    <div class="bg-white p-3 rounded-2xl border border-emerald-300 mt-2">
+                        <span class="text-xs font-bold uppercase text-emerald-700 block">Monto exacto en Bolívares:</span>
+                        <span id="res-monto" class="text-4xl font-black text-emerald-700">500.00 Bs</span>
+                        <span id="res-conversion-note" class="text-sm font-semibold text-slate-500 block mt-1"></span>
+                    </div>
+                </div>
+
+                <!-- Vista previa del bloque único que se va a copiar -->
+                <div class="bg-slate-900 text-slate-200 p-3 rounded-xl text-sm font-mono whitespace-pre-line select-all" id="copy-preview"></div>
+            </div>
+
+            <!-- EL BOTÓN ÚNICO GIGANTE DE COPIAR -->
+            <button id="btn-copy-all" onclick="copiarTodoJunto()" class="w-full bg-emerald-600 hover:bg-emerald-700 active:scale-95 text-white font-black text-2xl py-6 px-4 rounded-3xl shadow-xl flex items-center justify-center gap-3 transition border-b-8 border-emerald-800">
+                <i class="ph-bold ph-copy text-4xl"></i>
+                <span>COPIAR TODOS LOS DATOS</span>
+            </button>
+
+            <p class="text-center text-slate-600 font-semibold text-base px-2">
+                👆 Toca el botón verde, luego abre tu banco y dale a <b>"Pegar"</b>.
+            </p>
+
+            <button onclick="volverInicio()" class="w-full py-4 bg-slate-200 hover:bg-slate-300 text-slate-800 font-extrabold text-lg rounded-2xl transition">
+                ⬅ Hacer otro pago
+            </button>
+        </div>
+
+        <!-- VISTA 4: PANEL DE CONFIGURACIÓN (PARA TI, EL HIJO) -->
+        <div id="view-config" class="hidden flex-col gap-4">
+            <div class="flex justify-between items-center border-b pb-2">
+                <h2 class="text-xl font-black text-slate-800">Configurar Datos (Modo Hijo)</h2>
+                <button onclick="toggleConfig()" class="text-red-600 font-bold text-lg">Cerrar ✕</button>
+            </div>
+
+            <div class="bg-blue-50 p-3 rounded-xl text-sm text-blue-900">
+                Agrega todos los contactos que quieras (tú, tu papá, hermanos, bodega). Quedan guardados en el teléfono de tu mamá.
+            </div>
+
+            <!-- Tasa BCV Manual y Formato -->
+            <div class="grid grid-cols-1 gap-3">
+                <div>
+                    <label class="text-xs font-bold uppercase text-slate-500">Tasa BCV Actual (Bs por $):</label>
+                    <input type="number" step="0.01" id="cfg-tasa" class="w-full p-3 border-2 rounded-xl font-bold text-lg">
+                </div>
+                <div>
+                    <label class="text-xs font-bold uppercase text-slate-500">Formato al copiar:</label>
+                    <select id="cfg-formato" class="w-full p-3 border-2 rounded-xl font-semibold bg-white text-sm">
+                        <option value="MULTILINEA">Datos ordenados (Pegado Rápido BDV/Banesco/Mercantil)</option>
+                        <option value="SMS_BDV">SMS Banco de Venezuela (PAGAR 0191...)</option>
+                    </select>
+                </div>
+            </div>
+
+            <!-- LISTA DE CONTACTOS GUARDADOS -->
+            <div class="border-t pt-3 space-y-2">
+                <div class="flex justify-between items-center">
+                    <h3 class="font-black text-slate-700">Contactos Guardados:</h3>
+                    <button onclick="prepararNuevoContacto()" class="bg-emerald-600 text-white text-xs font-bold px-3 py-2 rounded-xl hover:bg-emerald-700">
+                        + Agregar Persona
+                    </button>
+                </div>
+                <div id="cfg-contact-list" class="space-y-2 max-h-48 overflow-y-auto pr-1">
+                    <!-- Se llena dinámicamente -->
+                </div>
+            </div>
+
+            <!-- FORMULARIO PARA AGREGAR O EDITAR CONTACTO -->
+            <div id="cfg-form-box" class="space-y-2 border-t pt-3 bg-slate-50 p-3 rounded-2xl border border-slate-200">
+                <h3 id="cfg-form-title" class="font-bold text-slate-800 text-sm">Editar / Nuevo Contacto:</h3>
+                <input type="hidden" id="cfg-edit-id">
+                <input type="text" id="cfg-nombre" placeholder="Nombre visible (ej: Papá, Hermano Carlos)" class="w-full p-2.5 border-2 rounded-xl font-semibold text-sm bg-white">
+                <input type="text" id="cfg-alias" placeholder="Cómo le dice tu mamá (ej: papa, viejo, carlos)" class="w-full p-2.5 border-2 rounded-xl font-semibold text-sm bg-white">
+                <input type="text" id="cfg-banco" placeholder="Código y Banco (ej: 0102 - Venezuela)" class="w-full p-2.5 border-2 rounded-xl font-semibold text-sm bg-white">
+                <input type="tel" id="cfg-telefono" placeholder="Teléfono (ej: 04141234567)" class="w-full p-2.5 border-2 rounded-xl font-semibold text-sm bg-white">
+                <input type="text" id="cfg-cedula" placeholder="Cédula (ej: V12345678)" class="w-full p-2.5 border-2 rounded-xl font-semibold text-sm bg-white">
+                <button onclick="guardarContactoFormulario()" class="w-full bg-blue-600 hover:bg-blue-700 text-white font-bold py-2.5 rounded-xl text-sm">
+                    Guardar este contacto
+                </button>
+            </div>
+
+            <!-- Campo opcional para API Key de Gemini si quieres IA avanzada -->
+            <div class="border-t pt-3">
+                <label class="text-xs font-bold uppercase text-slate-500">API Key Gemini (Opcional - Ya funciona sin esto):</label>
+                <input type="password" id="cfg-apikey" placeholder="Dejar vacío para usar motor local gratis" class="w-full p-2.5 border-2 rounded-xl text-sm">
+            </div>
+
+            <button onclick="guardarConfiguracionGeneral()" class="w-full bg-slate-900 text-white font-black text-lg py-4 rounded-2xl shadow-lg">
+                GUARDAR TODO Y VOLVER
+            </button>
+        </div>
+
+    </main>
+
+    <!-- PIE DE PÁGINA -->
+    <footer class="p-4 text-center text-xs text-slate-400 border-t border-slate-100">
+        Asistente de Pago Móvil • Sin acceso a claves bancarias
+    </footer>
+
+    <script>
+        // ==========================================
+        // 1. ESTADO INICIAL Y DATOS PRECARGADOS
+        // ==========================================
+        let tasaBCV = 52.50; // Valor respaldo si no hay internet
+        let contactoSeleccionado = null;
+        let datosFinalesCopia = "";
+        let textoResumenVoz = "";
+
+        // Contactos por defecto (tú los editas en la tuerquita arriba a la derecha)
+        let appData = JSON.parse(localStorage.getItem('pagoFacilMama_v1')) || {
+            tasaManual: 52.50,
+            apiKey: "",
+            formatoCopia: "MULTILINEA",
+            contactos: [
+                {
+                    id: 1,
+                    nombre: "Junior (Tu Hijo)",
+                    alias: ["junior", "hijo", "mi hijo", "nene", "muchacho"],
+                    banco: "0191 - BNC",
+                    codigoBanco: "0191",
+                    telefono: "04120000000",
+                    cedula: "V12345678"
+                },
+                {
+                    id: 2,
+                    nombre: "Bodega / Abasto",
+                    alias: ["bodega", "abasto", "tienda", "panaderia"],
+                    banco: "0102 - Venezuela",
+                    codigoBanco: "0102",
+                    telefono: "04140000000",
+                    cedula: "V87654321"
+                }
+            ]
+        };
+
+        // ==========================================
+        // 2. INICIALIZACIÓN Y TASA BCV AUTOMÁTICA
+        // ==========================================
+        window.onload = async function() {
+            renderizarContactosRapidos();
+            cargarInputsConfig();
+            await obtenerTasaBCV();
+        };
+
+        async function obtenerTasaBCV() {
+            const statusEl = document.getElementById('bcv-status');
+            try {
+                // Consulta gratuita a la API pública del dólar en Venezuela
+                const res = await fetch('https://ve.dolarapi.com/v1/dolares/oficial');
+                const data = await res.json();
+                if (data && data.promedio) {
+                    tasaBCV = parseFloat(data.promedio);
+                    appData.tasaManual = tasaBCV;
+                    localStorage.setItem('pagoFacilMama_v1', JSON.stringify(appData));
+                    statusEl.textContent = `Tasa BCV hoy: ${tasaBCV.toFixed(2)} Bs/$`;
+                    document.getElementById('cfg-tasa').value = tasaBCV.toFixed(2);
+                    return;
+                }
+            } catch (e) {
+                console.log("Usando tasa guardada localmente");
+            }
+            tasaBCV = parseFloat(appData.tasaManual) || 52.50;
+            statusEl.textContent = `Tasa guardada: ${tasaBCV.toFixed(2)} Bs/$`;
+        }
+
+        // ==========================================
+        // 3. RECONOCIMIENTO DE VOZ Y SÍNTESIS (HABLAR)
+        // ==========================================
+        function hablar(texto) {
+            if ('speechSynthesis' in window) {
+                window.speechSynthesis.cancel();
+                const utterance = new SpeechSynthesisUtterance(texto);
+                utterance.lang = 'es-VE';
+                utterance.rate = 0.95; // Un poquito más lento para mayor claridad
+                window.speechSynthesis.speak(utterance);
+            }
+        }
+
+        function iniciarVoz() {
+            const SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
+            if (!SpeechRecognition) {
+                mostrarAviso("Tu navegador no soporta voz. Escribe abajo o toca un contacto.");
+                return;
+            }
+
+            const recognition = new SpeechRecognition();
+            recognition.lang = 'es-VE';
+            recognition.interimResults = false;
+            recognition.maxAlternatives = 1;
+
+            const btnMic = document.getElementById('btn-mic');
+            const micText = document.getElementById('mic-text');
+
+            recognition.onstart = () => {
+                btnMic.classList.add('mic-active');
+                micText.textContent = "ESCUCHANDO...";
+            };
+
+            recognition.onresult = (event) => {
+                const frase = event.results[0][0].transcript;
+                document.getElementById('text-input').value = frase;
+                interpretarOrden(frase);
+            };
+
+            recognition.onerror = (event) => {
+                mostrarAviso("No te escuché bien. Toca el botón azul e intenta de nuevo.");
+                hablar("No te escuché bien, intenta de nuevo.");
+            };
+
+            recognition.onend = () => {
+                btnMic.classList.remove('mic-active');
+                micText.textContent = "HABLAR";
+            };
+
+            recognition.start();
+        }
+
+        function procesarTextoManual() {
+            const texto = document.getElementById('text-input').value.trim();
+            if (!texto) {
+                mostrarAviso("Escribe o di a quién le vas a pagar.");
+                return;
+            }
+            interpretarOrden(texto);
+        }
+
+        // ==========================================
+        // 4. CEREBRO INTÉRPRETE (LOCAL + GEMINI OPCIONAL)
+        // ==========================================
+        async function interpretarOrden(frase) {
+            ocultarAviso();
+            const textoLimpio = frase.toLowerCase()
+                .normalize("NFD").replace(/[\u0300-\u036f]/g, ""); // Quitar acentos
+
+            // Si el usuario configuró una API Key de Gemini, usamos IA en la nube
+            if (appData.apiKey && appData.apiKey.trim() !== "") {
+                try {
+                    const resultadoIA = await llamarGeminiAPI(frase);
+                    if (resultadoIA) {
+                        procesarResultadoEstructurado(resultadoIA);
+                        return;
+                    }
+                } catch (e) {
+                    console.log("Fallo IA nube, usando motor local instantáneo...");
+                }
+            }
+
+            // MOTOR LOCAL INSTANTÁNEO (No requiere internet ni API Key)
+            // 1. Buscar contacto por alias
+            let contactoEncontrado = null;
+            for (const c of appData.contactos) {
+                if (c.alias.some(alias => textoLimpio.includes(alias.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "")))) {
+                    contactoEncontrado = c;
+                    break;
+                }
+            }
+
+            // Si no mencionó nombre, asumimos el contacto principal (el primero de la lista)
+            if (!contactoEncontrado) {
+                contactoEncontrado = appData.contactos[0];
+            }
+
+            // 2. Normalizar decimales hablados por voz ("11 punto 5", "11 con 50", "11 coma 5", "11 y medio")
+            let textoNumeros = textoLimpio
+                .replace(/\buno\b/g, '1')
+                .replace(/\bun\b/g, '1')
+                .replace(/\bmedio\b/g, '0.5')
+                .replace(/(\d+)\s+(?:punto|coma|con)\s+(\d+)/g, '$1.$2')
+                .replace(/(\d+)\s+(?:dolares?|bolivares?|bs)?\s*(?:y\s+medio|y\s+media)/g, '$1.5');
+
+            // Extraer números (soporta decimales con punto o coma)
+            const matchNumero = textoNumeros.match(/(\d+(?:[.,]\d+)?)/);
+            let monto = matchNumero ? parseFloat(matchNumero[1].replace(',', '.')) : null;
+
+            // 3. Detectar si dijo dólares o bolívares
+            const esDolares = textoLimpio.includes('dolar') || 
+                              textoLimpio.includes('dolares') || 
+                              textoLimpio.includes('usd') || 
+                              textoLimpio.includes('verde') ||
+                              textoLimpio.includes('$');
+
+            procesarResultadoEstructurado({
+                contacto: contactoEncontrado,
+                monto: monto,
+                moneda: esDolares ? 'USD' : 'BS'
+            });
+        }
+
+        // Llamada opcional a Gemini 2.5 Flash con salida JSON estructurada
+        async function llamarGeminiAPI(fraseUsuario) {
+            const listaContactos = appData.contactos.map(c => ({ id: c.id, nombre: c.nombre, alias: c.alias }));
+            const prompt = `Analiza esta orden de pago de una señora mayor en Venezuela: "${fraseUsuario}".
+            Contactos disponibles: ${JSON.stringify(listaContactos)}.
+            Devuelve un JSON con: contactId (número, usa 1 si no está claro), monto (número o null si no dijo cantidad), moneda ("USD" si mencionó dólares/verdes, sino "BS").`;
+
+            const url = `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=${appData.apiKey}`;
+            const response = await fetch(url, {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({
+                    contents: [{ parts: [{ text: prompt }] }],
+                    generationConfig: { responseMimeType: "application/json" }
+                })
+            });
+
+            const data = await response.json();
+            const jsonText = data?.candidates?.[0]?.content?.parts?.[0]?.text;
+            if (!jsonText) return null;
+
+            const parsed = JSON.parse(jsonText);
+            const contacto = appData.contactos.find(c => c.id === parsed.contactId) || appData.contactos[0];
+            return { contacto, monto: parsed.monto, moneda: parsed.moneda };
+        }
+
+        function procesarResultadoEstructurado({ contacto, monto, moneda }) {
+            contactoSeleccionado = contacto;
+
+            // Si dijo a quién pagar pero olvidó decir cuánto, le preguntamos con teclado gigante
+            if (!monto || isNaN(monto) || monto <= 0) {
+                document.getElementById('selected-contact-name').textContent = contacto.nombre;
+                document.getElementById('manual-amount-input').value = "";
+                cambiarVista('view-amount');
+                hablar(`¿Cuánto le vas a enviar a ${contacto.nombre}?`);
+                return;
+            }
+
+            generarTarjetaFinal(contacto, monto, moneda);
+        }
+
+        // ==========================================
+        // 5. GENERACIÓN DE DATOS UNIFICADOS PARA COPIAR
+        // ==========================================
+        function generarTarjetaFinal(contacto, montoOriginal, moneda) {
+            let montoBolivares = montoOriginal;
+            let notaConversion = "Monto directo en Bolívares";
+
+            if (moneda === 'USD') {
+                montoBolivares = montoOriginal * tasaBCV;
+                notaConversion = `Equivale a $${montoOriginal.toFixed(2)} a tasa BCV (${tasaBCV.toFixed(2)} Bs)`;
+            }
+
+            const montoFormateado = montoBolivares.toFixed(2);
+
+            // Actualizar interfaz visual
+            document.getElementById('res-nombre').textContent = contacto.nombre;
+            document.getElementById('res-banco').textContent = contacto.banco;
+            document.getElementById('res-telefono').textContent = contacto.telefono;
+            document.getElementById('res-cedula').textContent = contacto.cedula;
+            document.getElementById('res-monto').textContent = `${montoFormateado} Bs`;
+            document.getElementById('res-conversion-note').textContent = notaConversion;
+
+            // Construir el bloque único de texto según el formato elegido
+            if (appData.formatoCopia === 'SMS_BDV') {
+                // Formato oficial SMS Banco de Venezuela / Bancos nacionales
+                const cedulaSinLetra = contacto.cedula.replace(/[^0-9]/g, '');
+                const montoComa = montoFormateado.replace('.', ',');
+                datosFinalesCopia = `PAGAR ${contacto.codigoBanco} ${contacto.telefono} ${cedulaSinLetra} ${montoComa}`;
+            } else {
+                // Formato limpio todo-en-uno para pegado rápido en apps bancarias
+                datosFinalesCopia = `Banco: ${contacto.banco}\nTeléfono: ${contacto.telefono}\nCédula: ${contacto.cedula}\nMonto: ${montoFormateado}`;
+            }
+
+            document.getElementById('copy-preview').textContent = datosFinalesCopia;
+
+            // Resetear botón de copiar
+            const btnCopy = document.getElementById('btn-copy-all');
+            btnCopy.innerHTML = `<i class="ph-bold ph-copy text-4xl"></i><span>COPIAR TODOS LOS DATOS</span>`;
+            btnCopy.classList.remove('bg-blue-700');
+            btnCopy.classList.add('bg-emerald-600');
+
+            cambiarVista('view-result');
+
+            // Leer resumen en voz alta
+            textoResumenVoz = `Listo. Vas a enviar ${Math.round(montoBolivares)} bolívares a ${contacto.nombre}. Toca el botón verde grande para copiar todos los datos.`;
+            hablar(textoResumenVoz);
+        }
+
+        function leerResumenVoz() {
+            hablar(textoResumenVoz);
+        }
+
+        // ==========================================
+        // 6. BOTÓN ÚNICO DE COPIAR AL PORTAPAPELES
+        // ==========================================
+        function copiarTodoJunto() {
+            // Método compatible con todos los móviles e iframes
+            const textArea = document.createElement("textarea");
+            textArea.value = datosFinalesCopia;
+            textArea.style.position = "fixed";
+            textArea.style.left = "-9999px";
+            document.body.appendChild(textArea);
+            textArea.focus();
+            textArea.select();
+
+            try {
+                document.execCommand('copy');
+                const btnCopy = document.getElementById('btn-copy-all');
+                btnCopy.innerHTML = `<i class="ph-bold ph-check-circle text-4xl"></i><span>¡COPIADO! VE AL BANCO</span>`;
+                btnCopy.classList.remove('bg-emerald-600');
+                btnCopy.classList.add('bg-blue-700');
+                hablar("¡Listo, copiado! Ahora abre tu banco y dale a pegar.");
+            } catch (err) {
+                mostrarAviso("No se pudo copiar automáticamente. Mantén presionado el cuadro negro para copiar.");
+            }
+
+            document.body.removeChild(textArea);
+        }
+
+        // ==========================================
+        // 7. INTERFAZ, NAVEGACIÓN Y CONFIGURACIÓN
+        // ==========================================
+        function renderizarContactosRapidos() {
+            const container = document.getElementById('quick-contacts');
+            container.innerHTML = "";
+            appData.contactos.forEach(c => {
+                const btn = document.createElement('button');
+                btn.className = "w-full bg-slate-100 hover:bg-blue-50 border-2 border-slate-300 hover:border-blue-500 p-4 rounded-2xl flex items-center justify-between transition active:scale-98";
+                btn.onclick = () => {
+                    contactoSeleccionado = c;
+                    document.getElementById('selected-contact-name').textContent = c.nombre;
+                    document.getElementById('manual-amount-input').value = "";
+                    cambiarVista('view-amount');
+                    hablar(`¿Cuántos bolívares o dólares le vas a enviar a ${c.nombre}?`);
+                };
+                btn.innerHTML = `
+                    <div class="text-left">
+                        <p class="text-xl font-black text-slate-800">${c.nombre}</p>
+                        <p class="text-sm font-semibold text-slate-500">${c.banco} • ${c.telefono}</p>
+                    </div>
+                    <i class="ph-bold ph-caret-right text-2xl text-blue-600"></i>
+                `;
+                container.appendChild(btn);
+            });
+        }
+
+        function confirmarMontoManual(moneda) {
+            const val = parseFloat(document.getElementById('manual-amount-input').value);
+            if (!val || val <= 0) {
+                mostrarAviso("Por favor escribe una cantidad mayor a cero.");
+                hablar("Escribe cuánto dinero vas a enviar.");
+                return;
+            }
+            ocultarAviso();
+            generarTarjetaFinal(contactoSeleccionado, val, moneda);
+        }
+
+        function cambiarVista(idVista) {
+            ['view-home', 'view-amount', 'view-result', 'view-config'].forEach(v => {
+                document.getElementById(v).classList.add('hidden');
+                document.getElementById(v).classList.remove('flex');
+            });
+            const target = document.getElementById(idVista);
+            target.classList.remove('hidden');
+            target.classList.add('flex');
+        }
+
+        function volverInicio() {
+            ocultarAviso();
+            document.getElementById('text-input').value = "";
+            cambiarVista('view-home');
+        }
+
+        function toggleConfig() {
+            const cfgView = document.getElementById('view-config');
+            if (cfgView.classList.contains('hidden')) {
+                cargarInputsConfig();
+                cambiarVista('view-config');
+            } else {
+                volverInicio();
+            }
+        }
+
+        function cargarInputsConfig() {
+            document.getElementById('cfg-tasa').value = appData.tasaManual;
+            document.getElementById('cfg-formato').value = appData.formatoCopia || 'MULTILINEA';
+            document.getElementById('cfg-apikey').value = appData.apiKey || '';
+            renderizarListaContactosConfig();
+            if (appData.contactos.length > 0) {
+                editarContactoConfig(appData.contactos[0].id);
+            }
+        }
+
+        function renderizarListaContactosConfig() {
+            const listEl = document.getElementById('cfg-contact-list');
+            listEl.innerHTML = "";
+            appData.contactos.forEach(c => {
+                const item = document.createElement('div');
+                item.className = "flex items-center justify-between bg-slate-100 p-2.5 rounded-xl border border-slate-200";
+                item.innerHTML = `
+                    <div class="truncate pr-2">
+                        <p class="font-bold text-sm text-slate-800 truncate">${c.nombre}</p>
+                        <p class="text-xs text-slate-500 truncate">${c.banco} • ${c.telefono}</p>
+                    </div>
+                    <div class="flex gap-1.5 shrink-0">
+                        <button onclick="editarContactoConfig(${c.id})" class="bg-blue-100 text-blue-700 px-2.5 py-1.5 rounded-lg text-xs font-bold">Editar</button>
+                        ${appData.contactos.length > 1 ? `<button onclick="eliminarContactoConfig(${c.id})" class="bg-red-100 text-red-700 px-2.5 py-1.5 rounded-lg text-xs font-bold">✕</button>` : ''}
+                    </div>
+                `;
+                listEl.appendChild(item);
+            });
+        }
+
+        function prepararNuevoContacto() {
+            document.getElementById('cfg-form-title').textContent = "Agregar Nueva Persona:";
+            document.getElementById('cfg-edit-id').value = "";
+            document.getElementById('cfg-nombre').value = "";
+            document.getElementById('cfg-alias').value = "";
+            document.getElementById('cfg-banco').value = "";
+            document.getElementById('cfg-telefono').value = "";
+            document.getElementById('cfg-cedula').value = "";
+            document.getElementById('cfg-nombre').focus();
+        }
+
+        function editarContactoConfig(id) {
+            const c = appData.contactos.find(item => item.id === id);
+            if (!c) return;
+            document.getElementById('cfg-form-title').textContent = `Editando a: ${c.nombre}`;
+            document.getElementById('cfg-edit-id').value = c.id;
+            document.getElementById('cfg-nombre').value = c.nombre;
+            document.getElementById('cfg-alias').value = c.alias.join(', ');
+            document.getElementById('cfg-banco').value = c.banco;
+            document.getElementById('cfg-telefono').value = c.telefono;
+            document.getElementById('cfg-cedula').value = c.cedula;
+        }
+
+        function eliminarContactoConfig(id) {
+            if (appData.contactos.length <= 1) return;
+            appData.contactos = appData.contactos.filter(c => c.id !== id);
+            localStorage.setItem('pagoFacilMama_v1', JSON.stringify(appData));
+            renderizarListaContactosConfig();
+            renderizarContactosRapidos();
+            editarContactoConfig(appData.contactos[0].id);
+        }
+
+        function guardarContactoFormulario() {
+            const editId = document.getElementById('cfg-edit-id').value;
+            const nuevoNombre = document.getElementById('cfg-nombre').value.trim();
+            if (!nuevoNombre) {
+                mostrarAviso("Escribe al menos el nombre de la persona.");
+                return;
+            }
+            const nuevosAlias = document.getElementById('cfg-alias').value.split(',').map(s => s.trim().toLowerCase()).filter(Boolean);
+            if (nuevosAlias.length === 0) nuevosAlias.push(nuevoNombre.toLowerCase());
+
+            const nuevoBanco = document.getElementById('cfg-banco').value.trim() || "0102 - Venezuela";
+            const codigoMatch = nuevoBanco.match(/(\d{4})/);
+
+            const objContacto = {
+                id: editId ? parseInt(editId) : Date.now(),
+                nombre: nuevoNombre,
+                alias: nuevosAlias,
+                banco: nuevoBanco,
+                codigoBanco: codigoMatch ? codigoMatch[1] : "0102",
+                telefono: document.getElementById('cfg-telefono').value.trim() || "04120000000",
+                cedula: document.getElementById('cfg-cedula').value.trim().toUpperCase() || "V12345678"
+            };
+
+            if (editId) {
+                const idx = appData.contactos.findIndex(c => c.id === parseInt(editId));
+                if (idx !== -1) appData.contactos[idx] = objContacto;
+            } else {
+                appData.contactos.push(objContacto);
+            }
+
+            localStorage.setItem('pagoFacilMama_v1', JSON.stringify(appData));
+            renderizarListaContactosConfig();
+            renderizarContactosRapidos();
+            editarContactoConfig(objContacto.id);
+            mostrarAviso(`Contacto "${nuevoNombre}" guardado.`);
+            setTimeout(ocultarAviso, 2500);
+        }
+
+        function guardarConfiguracionGeneral() {
+            appData.tasaManual = parseFloat(document.getElementById('cfg-tasa').value) || tasaBCV;
+            tasaBCV = appData.tasaManual;
+            appData.formatoCopia = document.getElementById('cfg-formato').value;
+            appData.apiKey = document.getElementById('cfg-apikey').value.trim();
+
+            localStorage.setItem('pagoFacilMama_v1', JSON.stringify(appData));
+            document.getElementById('bcv-status').textContent = `Tasa BCV: ${tasaBCV.toFixed(2)} Bs/$`;
+            renderizarContactosRapidos();
+            volverInicio();
+            mostrarAviso("¡Configuración guardada correctamente!");
+            setTimeout(ocultarAviso, 3000);
+        }
+
+        function mostrarAviso(msg) {
+            const banner = document.getElementById('status-banner');
+            banner.textContent = msg;
+            banner.classList.remove('hidden');
+        }
+
+        function ocultarAviso() {
+            document.getElementById('status-banner').classList.add('hidden');
+        }
+    </script>
+</body>
+</html>
